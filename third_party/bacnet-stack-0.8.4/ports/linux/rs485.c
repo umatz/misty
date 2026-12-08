@@ -71,6 +71,7 @@
 
 #include <sys/select.h>
 #include <sys/time.h>
+#include <time.h>
 
 #include "dlmstp_linux.h"
 
@@ -423,7 +424,24 @@ void RS485_Send_Frame(
         written = write(RS485_Handle, buffer, nbytes);
         greska = errno;
         if (written <= 0) {
-            printf("write error: %s\n", strerror(greska));
+            /* Rate limit error messages to once per second */
+            static time_t last_error_time = 0;
+            static int suppressed_count = 0;
+            time_t now = time(NULL);
+            if (now != last_error_time) {
+                if (suppressed_count > 0) {
+                    printf("write error: %s (repeated %d times)\n", strerror(greska), suppressed_count + 1);
+                } else {
+                    printf("write error: %s\n", strerror(greska));
+                }
+                fflush(stdout);
+                last_error_time = now;
+                suppressed_count = 0;
+            } else {
+                suppressed_count++;
+            }
+            /* Small delay to reduce CPU usage during error state */
+            usleep(10000);
         } else {
             /* wait until all output has been transmitted. */
             int out;
@@ -454,7 +472,24 @@ void RS485_Send_Frame(
         written = write(poSharedData->RS485_Handle, buffer, nbytes);
         greska = errno;
         if (written <= 0) {
-            printf("write error: %s\n", strerror(greska));
+            /* Rate limit error messages to once per second */
+            static time_t last_error_time2 = 0;
+            static int suppressed_count2 = 0;
+            time_t now = time(NULL);
+            if (now != last_error_time2) {
+                if (suppressed_count2 > 0) {
+                    printf("write error: %s (repeated %d times)\n", strerror(greska), suppressed_count2 + 1);
+                } else {
+                    printf("write error: %s\n", strerror(greska));
+                }
+                fflush(stdout);
+                last_error_time2 = now;
+                suppressed_count2 = 0;
+            } else {
+                suppressed_count2++;
+            }
+            /* Small delay to reduce CPU usage during error state */
+            usleep(10000);
         } else {
             /* wait until all output has been transmitted. */
 
@@ -687,6 +722,7 @@ void RS485_Initialize(
     /* ringbuffer */
     FIFO_Init(&Rx_FIFO, Rx_Buffer, sizeof(Rx_Buffer));
     printf("=success!\n");
+    fflush(stdout);
 }
 
 /* Print in a format for Wireshark ExtCap */
